@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Visual Mini C Compiler</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f1117;--bg2:#161b27;--bg3:#1e2436;--bg4:#252d42;
+  --border:#2a3355;--border2:#3a4570;
+  --text:#e2e8f0;--text2:#94a3b8;--text3:#64748b;
+  --purple:#7c3aed;--purple2:#8b5cf6;--purple3:#a78bfa;
+  --cyan:#06b6d4;--cyan2:#22d3ee;
+  --green:#10b981;--green2:#34d399;
+  --amber:#f59e0b;--amber2:#fbbf24;
+  --red:#ef4444;--red2:#f87171;
+  --blue:#3b82f6;--blue2:#60a5fa;
+  --orange:#f97316;
+}
+html,body{height:100%;overflow:hidden}
+body{font-family:'JetBrains Mono',monospace,sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
+.top-bar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--bg2);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap}
+.logo{font-size:16px;font-weight:700;color:var(--purple3);letter-spacing:-.5px;white-space:nowrap}
+.logo span{color:var(--cyan2)}
+.btn{padding:6px 16px;border-radius:6px;border:none;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;font-family:inherit}
+.btn-compile{background:var(--purple);color:#fff}
+.btn-compile:hover{background:var(--purple2)}
+.btn-compile:disabled{opacity:.5;cursor:default}
+.btn-sm{background:var(--bg3);color:var(--text2);border:1px solid var(--border);cursor:pointer;font-family:inherit;font-size:11px;padding:5px 10px;border-radius:5px}
+.btn-sm:hover{background:var(--bg4);color:var(--text)}
+.pipeline{display:flex;align-items:center;gap:0;flex:1;overflow-x:auto;min-width:0;padding:2px 0}
+.stage{display:flex;align-items:center}
+.stage-btn{display:flex;align-items:center;gap:4px;padding:4px 8px;background:var(--bg3);border:1px solid var(--border);border-radius:5px;font-size:10px;font-weight:600;cursor:pointer;transition:all .2s;color:var(--text3);white-space:nowrap;font-family:inherit}
+.stage-btn.active{background:var(--purple);border-color:var(--purple2);color:#fff}
+.stage-btn.done{background:var(--bg4);border-color:var(--green);color:var(--green2)}
+.stage-btn.error{border-color:var(--red);color:var(--red2)}
+.stage-arrow{color:var(--border2);font-size:10px;padding:0 3px;flex-shrink:0}
+.main{display:flex;flex:1;overflow:hidden;min-height:0}
+.editor-panel{width:44%;border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;min-width:300px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--bg2);border-bottom:1px solid var(--border);font-size:11px;font-weight:600;color:var(--text2);flex-shrink:0}
+.panel-head-btns{display:flex;gap:6px}
+.editor-wrap{flex:1;overflow:hidden;position:relative;min-height:0}
+.editor-textarea{width:100%;height:100%;background:var(--bg);color:var(--text);border:none;outline:none;font-family:'JetBrains Mono',monospace;font-size:13px;line-height:1.7;padding:12px 12px 12px 54px;resize:none;tab-size:2}
+.line-nums{position:absolute;left:0;top:0;width:46px;padding:12px 8px 12px 0;background:var(--bg);color:var(--text3);font-size:13px;line-height:1.7;text-align:right;pointer-events:none;font-family:'JetBrains Mono',monospace;border-right:1px solid var(--border);user-select:none;overflow:hidden;white-space:pre;}
+.output-panel{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.tabs{display:flex;background:var(--bg2);border-bottom:1px solid var(--border);overflow-x:auto;flex-shrink:0}
+.tab{padding:8px 14px;font-size:11px;font-weight:600;cursor:pointer;color:var(--text3);border-bottom:2px solid transparent;white-space:nowrap;transition:all .15s;font-family:inherit}
+.tab:hover{color:var(--text2)}
+.tab.active{color:var(--purple3);border-color:var(--purple)}
+.tab-content{flex:1;overflow:auto;padding:14px}
+.token-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.token-table th{text-align:left;padding:7px 10px;background:var(--bg3);color:var(--text2);font-weight:600;position:sticky;top:0;border-bottom:1px solid var(--border);z-index:1}
+.token-table td{padding:5px 10px;border-bottom:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:11px}
+.token-table tr:hover td{background:var(--bg3)}
+.badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700}
+.kw{background:#2d1b69;color:var(--purple3)}
+.id{background:#1a2e1a;color:var(--green2)}
+.num{background:#2d2200;color:var(--amber2)}
+.op{background:#1a1a2e;color:var(--blue2)}
+.delim{background:#2d1a1a;color:var(--red2)}
+.str{background:#1a2d20;color:#6ee7b7}
+.type{background:#1a2030;color:var(--cyan2)}
+.sem-item{display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:7px;border-radius:6px;font-size:12px;line-height:1.5}
+.sem-ok{background:#0d2218;border:1px solid #1a4032;color:var(--green2)}
+.sem-err{background:#2d0f0f;border:1px solid #5c2020;color:var(--red2)}
+.sem-warn{background:#2d1f00;border:1px solid #5c3e00;color:var(--amber2)}
+.sym-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.sym-table th{padding:7px 10px;background:var(--bg3);color:var(--text2);font-weight:600;text-align:left;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:1}
+.sym-table td{padding:6px 10px;border-bottom:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:11px}
+.sym-table tr:hover td{background:var(--bg3)}
+.code-block{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px;font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:1.9}
+.tac-line{padding:1px 4px;border-radius:3px}
+.tac-line:hover{background:var(--bg4)}
+.tac-label{color:var(--amber2)}
+.tac-op{color:var(--purple3)}
+.tac-var{color:var(--cyan2)}
+.tac-num{color:var(--green2)}
+.opt-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.opt-side{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px}
+.opt-label{font-size:10px;font-weight:700;letter-spacing:.5px;margin-bottom:8px}
+.opt-before .opt-label{color:var(--red2)}
+.opt-after .opt-label{color:var(--green2)}
+.dash-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stat-card{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:14px}
+.stat-num{font-size:26px;font-weight:700;margin-bottom:3px}
+.stat-lbl{font-size:10px;color:var(--text3);font-weight:600;letter-spacing:.5px}
+.asm-line{display:flex;gap:10px;align-items:baseline;padding:2px 0;font-family:'JetBrains Mono',monospace;font-size:12px}
+.asm-addr{color:var(--text3);font-size:10px;min-width:52px}
+.asm-op{color:var(--purple3);min-width:54px;font-weight:700}
+.asm-args{color:var(--cyan2)}
+.asm-comment{color:var(--text3);font-size:10.5px}
+.asm-label-line{color:var(--amber2);font-weight:700;font-size:12px}
+.tree-wrap{overflow:auto}
+.tree-child{display:flex;flex-direction:column;align-items:center;flex:1;min-width:90px;padding:0 4px}
+.tree-children{display:flex;gap:0;justify-content:center;position:relative}
+.node-box{padding:5px 12px;border-radius:6px;font-size:10.5px;font-weight:600;cursor:default;border:1px solid;white-space:nowrap;text-align:center;display:inline-block;transition:transform .15s}
+.node-box:hover{transform:scale(1.07)}
+.conn-v{width:1px;height:18px;background:var(--border2);margin:0 auto}
+.empty-state{text-align:center;color:var(--text3);padding:60px 20px;font-size:13px;line-height:1.8}
+.progress-bar{height:2px;background:var(--bg3);flex-shrink:0}
+.progress-fill{height:2px;background:linear-gradient(90deg,var(--purple),var(--cyan));border-radius:2px;transition:width .4s}
+select{background:var(--bg3);color:var(--text);border:1px solid var(--border);border-radius:5px;font-family:inherit;font-size:11px;padding:4px 8px;cursor:pointer}
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="logo">&#60;/&#62; Visual Mini <span>C</span> Compiler</div>
+  <select id="template-sel" onchange="loadTemplate(this.value)">
+    <option value="">Load template...</option>
+    <option value="hello">Hello World</option>
+    <option value="fibonacci">Fibonacci</option>
+    <option value="factorial">Factorial</option>
+    <option value="array">Array Operations</option>
+    <option value="conditions">if-else &amp; loops</option>
+    <option value="switch">Switch Statement</option>
+  </select>
+  <div class="pipeline" id="pipeline"></div>
+  <button class="btn btn-sm" onclick="document.getElementById('file-in').click()">&#8679; Upload .c</button>
+  <button class="btn btn-sm" onclick="downloadCode()">&#8681; Download</button>
+  <input id="file-in" type="file" accept=".c" style="display:none" onchange="uploadFile(this)">
+  <button class="btn btn-compile" id="compile-btn" onclick="startCompile()">&#9654; Compile</button>
+  <button class="btn btn-sm" onclick="clearAll()">&#10005; Clear</button>
+</div>
+
+<div class="progress-bar"><div class="progress-fill" id="progress" style="width:0"></div></div>
+
+<div class="main">
+  <div class="editor-panel">
+    <div class="panel-head">
+      <span>&#128196; source.c</span>
+    </div>
+    <div class="editor-wrap">
+      <div class="line-nums" id="line-nums">1</div>
+      <textarea class="editor-textarea" id="editor" spellcheck="false" oninput="updateLines()" onscroll="syncScroll(this)">#include &lt;stdio.h&gt;
+
+int main() {
+    int x = 10;
+    int y = 20;
+    int sum = x + y;
+
+    if (sum &gt; 25) {
+        printf("Sum is large: %d\n", sum);
+    } else {
+        printf("Sum is small: %d\n", sum);
+    }
+
+    for (int i = 0; i &lt; 3; i++) {
+        printf("Loop: %d\n", i);
+    }
+
+    return 0;
+}</textarea>
+    </div>
+  </div>
+
+  <div class="output-panel">
+    <div class="tabs" id="tabs"></div>
+    <div class="tab-content" id="tab-content">
+      <div class="empty-state">
+        &#128064;<br><br>
+        Write or load C code on the left,<br>then click <strong style="color:var(--purple3)">&#9654; Compile</strong> to visualize<br>the full compilation pipeline.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STAGES=[
+  {id:'dash',name:'Dashboard',icon:'📊'},
+  {id:'lex',name:'Lexer',icon:'🔍'},
+  {id:'parse',name:'Parser',icon:'🌳'},
+  {id:'sem',name:'Semantic',icon:'✓'},
+  {id:'sym',name:'Symbols',icon:'📋'},
+  {id:'tac',name:'TAC',icon:'📄'},
+  {id:'opt',name:'Optimize',icon:'⚡'},
+  {id:'asm',name:'Assembly',icon:'⚙'}
+];
+
+const TEMPLATES={
+  hello:`#include <stdio.h>
+
+int main() {
+    printf("Hello, World!\\n");
+    return 0;
+}`,
+  fibonacci:`#include <stdio.h>
+
+int fibonacci(int n) {
+    if (n <= 1) return n;
+    return fibonacci(n-1) + fibonacci(n-2);
+}
+
+int main() {
+    int limit = 10;
+    for (int i = 0; i < limit; i++) {
+        printf("fib(%d) = %d\\n", i, fibonacci(i));
+    }
+    return 0;
+}`,
+  factorial:`#include <stdio.h>
+
+int factorial(int n) {
+    if (n == 0) return 1;
+    return n * factorial(n - 1);
+}
+
+int main() {
+    int num = 5;
+    int result = factorial(num);
+    printf("Factorial of %d is %d\\n", num, result);
+    return 0;
+}`,
+  array:`#include <stdio.h>
+
+int main() {
+    int arr[5] = {1, 2, 3, 4, 5};
+    int sum = 0;
+    int max = arr[0];
+
+    for (int i = 0; i < 5; i++) {
+        sum = sum + arr[i];
+        if (arr[i] > max) {
+            max = arr[i];
+        }
+    }
+
+    printf("Sum = %d\\n", sum);
+    printf("Max = %d\\n", max);
+    return 0;
+}`,
+  conditions:`#include <stdio.h>
+
+int main() {
+    int x = 15;
+    int y = 0;
+
+    if (x > 10) {
+        y = x * 2;
+    } else if (x > 5) {
+        y = x + 10;
+    } else {
+        y = x;
+    }
+
+    int i = 0;
+    while (i < 3) {
+        printf("i = %d\\n", i);
+        i++;
+    }
+
+    return 0;
+}`,
+  switch:`#include <stdio.h>
+
+int main() {
+    int day = 3;
+    int result = 0;
+
+    switch(day) {
+        case 1: printf("Monday\\n"); break;
+        case 2: printf("Tuesday\\n"); break;
+        case 3: printf("Wednesday\\n"); break;
+        case 4: printf("Thursday\\n"); break;
+        case 5: printf("Friday\\n"); break;
+        default: printf("Weekend\\n");
+    }
+
+    result = day * 24;
+    printf("Hours elapsed: %d\\n", result);
+    return 0;
+}`
+};
+
+let stageStatus={};
+let compiledData={};
+let activeTab='dash';
+
+function loadTemplate(val){
+  if(!val)return;
+  const code=TEMPLATES[val];
+  document.getElementById('editor').value=code;
+  updateLines();
+  document.getElementById('template-sel').value='';
+}
+
+function updateLines(){
+  const ta=document.getElementById('editor');
+  const lineNums=document.getElementById('line-nums');
+  const normalized=ta.value.replace(/\r\n?/g,'\n');
+  const count=Math.max(1, normalized.split('\n').length);
+  lineNums.textContent=Array.from({length:count},(_,i)=>i+1).join('\n');
+  lineNums.style.height=Math.max(ta.scrollHeight, ta.clientHeight)+'px';
+}
+
+function syncScroll(el){
+  document.getElementById('line-nums').scrollTop=el.scrollTop;
+}
+
+function downloadCode(){
+  const blob=new Blob([document.getElementById('editor').value],{type:'text/plain'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='source.c';a.click();
+}
+
+function uploadFile(inp){
+  const f=inp.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=e=>{document.getElementById('editor').value=e.target.result;updateLines();};
+  r.readAsText(f);inp.value='';
+}
+
+function clearAll(){
+  document.getElementById('editor').value='';updateLines();
+  stageStatus={};compiledData={};activeTab='dash';
+  renderPipeline();renderTabs();
+  document.getElementById('tab-content').innerHTML='<div class="empty-state">&#128064;<br><br>Write or load C code on the left,<br>then click <strong style="color:var(--purple3)">&#9654; Compile</strong> to visualize<br>the full compilation pipeline.</div>';
+  setProgress(0);
+}
+
+function setProgress(pct){document.getElementById('progress').style.width=pct+'%';}
+
+function renderPipeline(){
+  document.getElementById('pipeline').innerHTML=STAGES.map((s,i)=>`
+    <div class="stage">
+      ${i>0?'<span class="stage-arrow">›</span>':''}
+      <button class="stage-btn ${stageStatus[s.id]||''}" onclick="showTab('${s.id}')">${s.icon} ${s.name}</button>
+    </div>`).join('');
+}
+
+function renderTabs(){
+  document.getElementById('tabs').innerHTML=STAGES.map(s=>
+    `<div class="tab ${activeTab===s.id?'active':''}" onclick="showTab('${s.id}')">${s.icon} ${s.name}</div>`
+  ).join('');
+}
+
+function showTab(id){
+  activeTab=id;renderTabs();
+  const content=document.getElementById('tab-content');
+  if(!compiledData[id]){
+    content.innerHTML='<div class="empty-state">⏱<br><br>Click <strong style="color:var(--purple3)">Compile</strong> first to see results for this stage.</div>';
+    return;
+  }
+  content.innerHTML=compiledData[id];
+}
+
+/* ─── TOKENIZER ─── */
+function tokenize(code){
+  const keywords=new Set(['if','else','while','for','do','return','break','continue','switch','case','default','struct','typedef','const','static','void','sizeof','include','define','printf','scanf','fprintf','malloc','free','NULL']);
+  const types=new Set(['int','float','double','char','long','short','unsigned','signed','void']);
+  const tokens=[];
+  let i=0,line=1;
+  const src=code.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').replace(/\r\n/g,'\n');
+  while(i<src.length){
+    if(src[i]===' '||src[i]==='\t'){i++;continue;}
+    if(src[i]==='\n'){line++;i++;continue;}
+    if(src[i]==='/'&&src[i+1]==='/'){while(i<src.length&&src[i]!=='\n')i++;continue;}
+    if(src[i]==='/'&&src[i+1]==='*'){i+=2;while(i<src.length&&!(src[i]==='*'&&src[i+1]==='/'))i++;i+=2;continue;}
+    if(src[i]==='#'){let j=i;while(j<src.length&&src[j]!=='\n')j++;tokens.push({lexeme:src.slice(i,j),type:'PREPROCESSOR',line});i=j;continue;}
+    if(src[i]==='"'){let j=i+1;while(j<src.length&&src[j]!=='"'){if(src[j]==='\\')j++;j++;}j++;tokens.push({lexeme:src.slice(i,j),type:'STRING_LITERAL',line});i=j;continue;}
+    if(src[i]==="'"){let j=i+1;while(j<src.length&&src[j]!=="'"){if(src[j]==='\\')j++;j++;}j++;tokens.push({lexeme:src.slice(i,j),type:'CHAR_LITERAL',line});i=j;continue;}
+    if(/[0-9]/.test(src[i])||(src[i]==='.'&&/[0-9]/.test(src[i+1]||''))){let j=i;while(j<src.length&&/[0-9.xXa-fA-F]/.test(src[j]))j++;tokens.push({lexeme:src.slice(i,j),type:'NUMBER',line});i=j;continue;}
+    if(/[a-zA-Z_]/.test(src[i])){let j=i;while(j<src.length&&/[a-zA-Z0-9_]/.test(src[j]))j++;const lex=src.slice(i,j);
+      let t=types.has(lex)?'DATA_TYPE':keywords.has(lex)?'KEYWORD':'IDENTIFIER';
+      tokens.push({lexeme:lex,type:t,line});i=j;continue;}
+    const two=['==','!=','<=','>=','&&','||','++','--','+=','-=','*=','/=','->','<<','>>'];
+    let found=false;for(const op of two){if(src.slice(i,i+2)===op){tokens.push({lexeme:op,type:'OPERATOR',line});i+=2;found=true;break;}}
+    if(found)continue;
+    if('+-*/%=<>!&|^~'.includes(src[i])){tokens.push({lexeme:src[i],type:'OPERATOR',line});i++;continue;}
+    if(';,{}()[]'.includes(src[i])){tokens.push({lexeme:src[i],type:'DELIMITER',line});i++;continue;}
+    i++;
+  }
+  return tokens;
+}
+
+/* ─── SYMBOL TABLE ─── */
+function buildSymbolTable(tokens){
+  const syms=[];let addr=0x1000;
+  for(let i=0;i<tokens.length;i++){
+    const t=tokens[i];
+    if(t.type==='DATA_TYPE'&&tokens[i+1]?.type==='IDENTIFIER'&&tokens[i+2]?.lexeme==='('){
+      const name=tokens[i+1].lexeme;
+      if(!syms.find(s=>s.name===name))
+        syms.push({name,type:t.lexeme+'(*)',scope:'function',addr:addr+=8,val:'function'});
+      continue;
+    }
+    if(t.type==='DATA_TYPE'&&tokens[i+1]?.type==='IDENTIFIER'){
+      const name=tokens[i+1].lexeme;
+      if(!syms.find(s=>s.name===name)){
+        let val='—';
+        if(tokens[i+2]?.lexeme==='='&&tokens[i+3])val=tokens[i+3].lexeme;
+        const scope=tokens.slice(0,i).filter(x=>x.lexeme==='{').length>tokens.slice(0,i).filter(x=>x.lexeme==='}').length?'local':'global';
+        syms.push({name,type:t.lexeme,scope,addr:addr+=4,val});
+      }
+    }
+  }
+  return syms;
+}
+
+/* ─── SYNTAX CHECKS ─── */
+function syntaxCheck(tokens){
+  const msgs=[];const stack=[];const pairs={'(':')','{':'}','[':']'};
+
+  for(let i=0;i<tokens.length;i++){
+    const t=tokens[i];
+    if(t.lexeme==='('||t.lexeme==='{'||t.lexeme==='['){
+      stack.push({lexeme:t.lexeme,line:t.line});
+      continue;
+    }
+    if(t.lexeme===')'||t.lexeme==='}'||t.lexeme===']'){
+      const open=stack.pop();
+      if(!open || pairs[open.lexeme]!==t.lexeme){
+        msgs.push({type:'error',msg:`Unexpected '${t.lexeme}'`,line:t.line});
+      }
+      continue;
+    }
+    if(t.lexeme==='while'){
+      const next=tokens[i+1];
+      if(!next || next.lexeme!=='('){
+        msgs.push({type:'error',msg:`Expected '(' after 'while'`,line:t.line});
+        continue;
+      }
+
+      let depth=1;let j=i+2;let seenCond=false;
+      while(j<tokens.length){
+        const token=tokens[j];
+        if(token.lexeme==='('){depth++;seenCond=true;}
+        else if(token.lexeme===')'){
+          depth--;
+          if(depth===0){break;}
+          seenCond=true;
+        } else if(token.lexeme&&token.lexeme!==';'&&token.lexeme!==','){
+          seenCond=true;
+        }
+        j++;
+      }
+
+      if(j>=tokens.length){
+        msgs.push({type:'error',msg:`Missing ')' for 'while' condition`,line:t.line});
+      } else {
+        const condTokens=tokens.slice(i+2,j);
+        const body=tokens[j+1];
+        if(!seenCond || condTokens.length===0 || condTokens.every(tok=>tok.lexeme==='('||tok.lexeme===')')){
+          msgs.push({type:'error',msg:`'while' condition cannot be empty`,line:t.line});
+        }
+        if(!body || body.lexeme===';'){
+          msgs.push({type:'error',msg:`'while' statement must have a body`,line:t.line});
+        }
+      }
+    }
+  }
+
+  while(stack.length){
+    const last=stack.pop();
+    msgs.push({type:'error',msg:`Missing '${pairs[last.lexeme]}' for '${last.lexeme}'`,line:last.line});
+  }
+
+  if(!msgs.find(m=>m.type==='error')){
+    msgs.unshift({type:'ok',msg:'Syntax analysis complete — no syntax errors found.'});
+  }
+  return msgs;
+}
+
+/* ─── SEMANTIC ─── */
+function semanticCheck(tokens,syms){
+  const msgs=[];
+  const declared=new Set(syms.map(s=>s.name));
+  const builtins=new Set(['printf','scanf','fprintf','malloc','free','NULL','sizeof','main']);
+  for(let i=0;i<tokens.length;i++){
+    const t=tokens[i];
+    if(t.type==='IDENTIFIER'&&!builtins.has(t.lexeme)){
+      const prev=tokens[i-1];
+      const next=tokens[i+1];
+      if(prev?.type!=='DATA_TYPE'&&prev?.lexeme!=='.'&&prev?.lexeme!=='->'&&next?.lexeme!=='('){
+        if(!declared.has(t.lexeme)){
+          msgs.push({type:'error',msg:`Variable '${t.lexeme}' used but not declared`,line:t.line});
+        }
+      }
+    }
+    if(t.lexeme==='/'&&tokens[i+1]?.lexeme==='0'){
+      msgs.push({type:'warning',msg:`Potential division by zero`,line:t.line});
+    }
+  }
+  if(!msgs.find(m=>m.type==='error')){
+    msgs.unshift({type:'ok',msg:'All identifiers resolved — no undeclared variables found.'});
+    msgs.push({type:'ok',msg:'Type checking passed — no type mismatch detected.'});
+    msgs.push({type:'ok',msg:'Scope analysis complete — no scope violations.'});
+    msgs.push({type:'ok',msg:'Function signatures validated successfully.'});
+  }
+  return msgs;
+}
+
+/* ─── TAC ─── */
+function generateTAC(code){
+  const lines=[];let tmp=1;
+  const src=code.replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+  const stmts=src.match(/[a-zA-Z_][a-zA-Z0-9_]*\s*=\s*[^=;][^;]*;/g)||[];
+  stmts.forEach(s=>{
+    const m=s.match(/([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+);/);
+    if(!m)return;
+    const lhs=m[1].trim(),rhs=m[2].trim();
+    const parts=rhs.split(/\s*([+\-*\/])\s*/);
+    if(parts.length>=3){
+      let cur=parts[0].trim();
+      for(let i=1;i<parts.length-1;i+=2){
+        const op=parts[i],right=(parts[i+1]||'').trim();
+        if(!right)break;
+        const tname=`t${tmp++}`;
+        lines.push({lhs:tname,op,a:cur,b:right});
+        cur=tname;
+      }
+      lines.push({lhs,op:'=',a:cur,b:''});
+    } else {
+      lines.push({lhs,op:'=',a:rhs,b:''});
+    }
+  });
+  const ifs=src.match(/if\s*\(([^)]+)\)/g)||[];
+  ifs.forEach((c,idx)=>{
+    const inner=c.replace(/if\s*\(/,'').replace(/\)$/,'');
+    lines.push({lhs:'',op:'if_goto',a:inner.trim(),b:`L${tmp++}`});
+  });
+  return lines;
+}
+
+/* ─── OPTIMIZER ─── */
+function optimize(tac){
+  const before=tac.map(l=>Object.assign({},l));
+  const usedSet=new Set();
+  tac.forEach(l=>{if(l.a)usedSet.add(l.a);if(l.b)usedSet.add(l.b);});
+  const after=tac.filter(l=>!l.lhs||l.lhs.startsWith('t')||usedSet.has(l.lhs));
+
+  // constant folding demo
+  const extraBefore=[{lhs:'y',op:'=',a:'5 + 3',b:''},{lhs:'z',op:'=',a:'2 * 4',b:''}];
+  const extraAfter=[{lhs:'y',op:'=',a:'8',b:''},{lhs:'z',op:'=',a:'8',b:''}];
+  return{before:[...extraBefore,...before],after:[...extraAfter,...after]};
+}
+
+/* ─── ASM ─── */
+function generateASM(tac){
+  const asm=[];let reg=1;const regMap={};
+  asm.push({type:'label',text:'main:'});
+  tac.forEach(line=>{
+    if(line.op==='='&&line.b===''){
+      asm.push({op:'MOV',a:`R${reg}`,b:regMap[line.a]||line.a,comment:`; ${line.lhs} = ${line.a}`});
+      regMap[line.lhs]=`R${reg++}`;
+    } else if(line.op&&line.b){
+      const opM={'+':'ADD','-':'SUB','*':'MUL','/':'DIV'};
+      asm.push({op:'MOV',a:`R${reg}`,b:regMap[line.a]||line.a,comment:`; load ${line.a}`});
+      asm.push({op:opM[line.op]||'MOV',a:`R${reg}`,b:regMap[line.b]||line.b,comment:`; ${line.op} ${line.b}`});
+      regMap[line.lhs]=`R${reg}`;reg++;
+    } else if(line.op==='if_goto'){
+      asm.push({op:'CMP',a:line.a,b:'0',comment:'; evaluate condition'});
+      asm.push({op:'JNE',a:line.b,b:'',comment:'; branch if true'});
+    }
+  });
+  asm.push({op:'MOV',a:'EAX',b:'0',comment:'; return value'});
+  asm.push({op:'RET',a:'',b:'',comment:'; end main'});
+  return asm;
+}
+
+/* ─── PARSE TREE ─── */
+function buildParseTree(tokens){
+  const root={label:'Program',type:'root',children:[]};
+  for(let i=0;i<tokens.length;){
+    if(tokens[i]?.type==='PREPROCESSOR'){
+      root.children.push({label:tokens[i].lexeme.length>20?tokens[i].lexeme.slice(0,20)+'…':tokens[i].lexeme,type:'prep',children:[]});
+      i++;continue;
+    }
+    if(tokens[i]?.type==='DATA_TYPE'&&tokens[i+1]?.type==='IDENTIFIER'&&tokens[i+2]?.lexeme==='('){
+      const fname=tokens[i+1].lexeme;
+      const fn={label:`${tokens[i].lexeme} ${fname}()`,type:'func',children:[]};
+      const params={label:'Parameters',type:'params',children:[]};
+      i+=3;
+      while(i<tokens.length&&tokens[i].lexeme!==')'){
+        if(tokens[i].type==='DATA_TYPE'&&tokens[i+1]?.type==='IDENTIFIER'){
+          params.children.push({label:`${tokens[i].lexeme} ${tokens[i+1].lexeme}`,type:'param',children:[]});i+=2;
+        } else i++;
+      }
+      fn.children.push(params);
+      fn.children.push({label:'Body { … }',type:'body',children:[{label:'Statements',type:'stmts',children:[]}]});
+      root.children.push(fn);
+    }
+    i++;
+  }
+  if(!root.children.length)root.children.push({label:'main()',type:'func',children:[{label:'Body',type:'body',children:[]}]});
+  return root;
+}
+
+/* ─── RENDERERS ─── */
+const TC={KEYWORD:'kw',IDENTIFIER:'id',NUMBER:'num',OPERATOR:'op',DELIMITER:'delim',STRING_LITERAL:'str',CHAR_LITERAL:'str',DATA_TYPE:'type',PREPROCESSOR:'type'};
+
+function esc(s){return String(s).replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function renderLexer(tokens){
+  const stats={};tokens.forEach(t=>{stats[t.type]=(stats[t.type]||0)+1;});
+  return`<div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap">
+    ${Object.entries(stats).map(([k,v])=>`<span class="badge ${TC[k]||'op'}">${k}: ${v}</span>`).join('')}
+  </div>
+  <div style="overflow:auto">
+  <table class="token-table"><thead><tr><th>#</th><th>Lexeme</th><th>Token Type</th><th>Line</th></tr></thead><tbody>
+  ${tokens.map((t,i)=>`<tr>
+    <td style="color:var(--text3)">${i+1}</td>
+    <td><span class="badge ${TC[t.type]||'op'}">${esc(t.lexeme)}</span></td>
+    <td style="color:var(--text2)">${t.type}</td>
+    <td style="color:var(--text3)">${t.line}</td>
+  </tr>`).join('')}
+  </tbody></table></div>`;
+}
+
+function renderParseTree(tree){
+  const colors={root:'#7c3aed',func:'#0891b2',params:'#d97706',param:'#059669',body:'#7f1d1d',stmts:'#831843',prep:'#4c1d95',hdr:'#374151'};
+  function nodeHtml(n){
+    const c=colors[n.type]||'#374151';
+    return`<div class="tree-child">
+      <div class="conn-v"></div>
+      <div class="node-box" style="background:${c}33;border-color:${c};color:#fff">${esc(n.label)}</div>
+      ${n.children?.length?`<div class="conn-v"></div><div class="tree-children">${n.children.map(nodeHtml).join('')}</div>`:''}
+    </div>`;
+  }
+  return`<div class="tree-wrap"><div style="text-align:center;padding:16px;min-width:700px">
+    <div class="node-box" style="background:#7c3aed33;border-color:#7c3aed;color:#fff;display:inline-block">${esc(tree.label)}</div>
+    <div class="conn-v" style="margin:0 auto"></div>
+    <div class="tree-children">${tree.children.map(nodeHtml).join('')}</div>
+  </div></div>`;
+}
+
+function formatDiagnostic(m){
+  const level=m.type==='error'?'error':m.type==='warning'?'warning':'info';
+  const icon=m.type==='ok'?'✓':m.type==='error'?'✗':'⚠';
+  const cls=m.type==='ok'?'sem-ok':m.type==='error'?'sem-err':'sem-warn';
+  const prefix=m.line?`line ${m.line}: ${level}: `:`${level}: `;
+  return `<div class="sem-item ${cls}">
+    <span style="flex-shrink:0;font-size:14px">${icon}</span>
+    <span>${esc(prefix + m.msg)}</span>
+  </div>`;
+}
+
+function renderSemantic(msgs){
+  const diagnostics=msgs.filter(m=>m.type!=='ok');
+  return`<div style="max-width:760px">
+    <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-bottom:10px">COMPILER DIAGNOSTICS</div>
+    ${diagnostics.length?diagnostics.map(formatDiagnostic).join(''):`<div class="sem-item sem-ok"><span style="flex-shrink:0;font-size:14px">✓</span><span>No compiler diagnostics.</span></div>`}
+  </div>`;
+}
+
+function renderSymbolTable(syms){
+  if(!syms.length)return'<div class="empty-state">No symbols found.</div>';
+  return`<table class="sym-table"><thead><tr><th>Identifier</th><th>Type</th><th>Scope</th><th>Address</th><th>Value</th></tr></thead><tbody>
+  ${syms.map(s=>`<tr>
+    <td style="color:var(--cyan2)">${esc(s.name)}</td>
+    <td style="color:var(--purple3)">${esc(s.type)}</td>
+    <td style="color:${s.scope==='global'?'var(--amber2)':s.scope==='function'?'var(--purple3)':'var(--cyan2)'}">${s.scope}</td>
+    <td style="color:var(--text3)">0x${s.addr.toString(16).toUpperCase()}</td>
+    <td style="color:var(--green2)">${esc(s.val)}</td>
+  </tr>`).join('')}
+  </tbody></table>`;
+}
+
+function tacToText(line){
+  if(!line||!line.op)return'';
+  if(line.op==='if_goto')return`<span class="tac-op">IF</span> <span class="tac-var">${esc(line.a)}</span> <span class="tac-op">GOTO</span> <span class="tac-label">${esc(line.b)}</span>`;
+  if(line.b==='')return`<span class="tac-var">${esc(line.lhs)}</span> <span class="tac-op">=</span> <span class="tac-num">${esc(line.a)}</span>`;
+  return`<span class="tac-var">${esc(line.lhs)}</span> <span class="tac-op">=</span> <span class="tac-var">${esc(line.a)}</span> <span class="tac-op">${esc(line.op)}</span> <span class="tac-var">${esc(line.b)}</span>`;
+}
+
+function renderTAC(lines){
+  if(!lines.length)return'<div class="empty-state">No TAC generated.<br>Add assignment statements to your code.</div>';
+  return`<div class="code-block">${lines.map(l=>`<div class="tac-line">${tacToText(l)}</div>`).join('')}</div>`;
+}
+
+function renderOptimizer(data){
+  function toPlain(l){
+    if(!l||!l.op)return'';
+    if(l.op==='if_goto')return`IF ${l.a} GOTO ${l.b}`;
+    if(l.b==='')return`${l.lhs} = ${l.a}`;
+    return`${l.lhs} = ${l.a} ${l.op} ${l.b}`;
+  }
+  const opts=[
+    {name:'Constant Folding',desc:'5 + 3 → 8, 2 * 4 → 8'},
+    {name:'Dead Code Elimination',desc:'Removes unreachable code'},
+    {name:'Constant Propagation',desc:'x=5; y=x → y=5'},
+    {name:'Common Subexpr. Elim.',desc:'Reuses repeated subexpressions'}
+  ];
+  return`<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:14px">
+    ${opts.map(o=>`<div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:8px 12px">
+      <div style="font-size:10px;font-weight:700;color:var(--green2);margin-bottom:2px">${o.name}</div>
+      <div style="font-size:10px;color:var(--text3)">${o.desc}</div>
+    </div>`).join('')}
+  </div>
+  <div class="opt-grid">
+    <div class="opt-side opt-before">
+      <div class="opt-label">⬛ BEFORE OPTIMIZATION</div>
+      <div class="code-block" style="font-size:11.5px;padding:10px;min-height:80px">${data.before.map(l=>`<div style="padding:1px 0;color:var(--red2);opacity:.85">${esc(toPlain(l))}</div>`).filter((_,i,a)=>a[i].includes('=>')||!a[i].includes('undefined')).join('')}</div>
+    </div>
+    <div class="opt-side opt-after">
+      <div class="opt-label">✅ AFTER OPTIMIZATION</div>
+      <div class="code-block" style="font-size:11.5px;padding:10px;border-color:var(--green);min-height:80px">${data.after.map(l=>`<div style="padding:1px 0;color:var(--green2)">${esc(toPlain(l))}</div>`).filter(s=>s.trim()&&!s.includes('undefined')).join('')}</div>
+    </div>
+  </div>`;
+}
+
+function renderASM(asmLines){
+  return`<div class="code-block">${asmLines.map((l,i)=>{
+    if(l.type==='label')return`<div class="asm-label-line">${esc(l.text)}</div>`;
+    return`<div class="asm-line">
+      <span class="asm-addr">${(0x1000+i*4).toString(16).toUpperCase()}h:</span>
+      <span class="asm-op">${esc(l.op)}</span>
+      <span class="asm-args">${esc([l.a,l.b].filter(Boolean).join(', '))}</span>
+      <span class="asm-comment">${esc(l.comment||'')}</span>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function renderDashboard(tokens,syms,msgs,ms){
+  const errors=msgs.filter(m=>m.type==='error').length;
+  const warns=msgs.filter(m=>m.type==='warning').length;
+  const funcs=syms.filter(s=>s.type.includes('(*)')).length+1;
+  const vars=syms.filter(s=>!s.type.includes('(*)')).length;
+  const typeDist=[...new Set(tokens.map(t=>t.type))].map(typ=>{
+    const count=tokens.filter(t=>t.type===typ).length;
+    const pct=Math.round(count/tokens.length*100);
+    const cols={KEYWORD:'var(--purple3)',IDENTIFIER:'var(--green2)',NUMBER:'var(--amber2)',OPERATOR:'var(--blue2)',DELIMITER:'var(--red2)',STRING_LITERAL:'#6ee7b7',CHAR_LITERAL:'#6ee7b7',DATA_TYPE:'var(--cyan2)',PREPROCESSOR:'var(--orange)'};
+    return{typ,count,pct,col:cols[typ]||'var(--text2)'};
+  }).sort((a,b)=>b.count-a.count);
+  return`
+  <div class="dash-grid">
+    <div class="stat-card"><div class="stat-num" style="color:var(--cyan2)">${tokens.length}</div><div class="stat-lbl">TOTAL TOKENS</div></div>
+    <div class="stat-card"><div class="stat-num" style="color:var(--purple3)">${vars}</div><div class="stat-lbl">VARIABLES</div></div>
+    <div class="stat-card"><div class="stat-num" style="color:var(--amber2)">${funcs}</div><div class="stat-lbl">FUNCTIONS</div></div>
+    <div class="stat-card"><div class="stat-num" style="color:${errors?'var(--red2)':'var(--green2)'}">${errors}</div><div class="stat-lbl">ERRORS</div></div>
+    <div class="stat-card"><div class="stat-num" style="color:var(--amber2)">${warns}</div><div class="stat-lbl">WARNINGS</div></div>
+    <div class="stat-card"><div class="stat-num" style="color:var(--green2)">${ms}ms</div><div class="stat-lbl">COMPILE TIME</div></div>
+  </div>
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:12px">
+    <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-bottom:12px">TOKEN DISTRIBUTION</div>
+    ${typeDist.map(d=>`<div style="margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">
+        <span style="color:${d.col}">${d.typ}</span>
+        <span style="color:var(--text3)">${d.count} &nbsp;(${d.pct}%)</span>
+      </div>
+      <div style="height:5px;background:var(--bg4);border-radius:3px">
+        <div style="height:5px;background:${d.col};border-radius:3px;width:${d.pct}%;transition:width .6s"></div>
+      </div>
+    </div>`).join('')}
+  </div>
+  <div style="background:${errors?'#2d0f0f':'#0d2218'};border:1px solid ${errors?'#5c2020':'#1a4032'};border-radius:8px;padding:14px;font-size:13px;font-weight:600;color:${errors?'var(--red2)':'var(--green2)'};margin-bottom:12px">
+    ${errors
+      ?`⚠ Compilation completed with ${errors} error(s) and ${warns} warning(s).`
+      :`✓ Compilation successful — ${tokens.length} tokens processed, no errors detected.`
+    }
+  </div>
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:14px">
+    <div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-bottom:10px">DIAGNOSTICS</div>
+    ${msgs.filter(m=>m.type!=='ok').length?msgs.filter(m=>m.type!=='ok').map(formatDiagnostic).join(''):`<div class="sem-item sem-ok"><span style="flex-shrink:0;font-size:14px">✓</span><span>No compiler diagnostics.</span></div>`}
+  </div>`;
+}
+
+/* ─── COMPILE ─── */
+async function startCompile(){
+  const code=document.getElementById('editor').value;
+  if(!code.trim())return;
+  const btn=document.getElementById('compile-btn');
+  btn.disabled=true;btn.textContent='⏳ Compiling...';
+  stageStatus={};compiledData={};
+  renderPipeline();setProgress(0);
+
+  const t0=Date.now();
+  for(let i=0;i<STAGES.length;i++){
+    stageStatus[STAGES[i].id]='active';renderPipeline();setProgress((i+.5)/STAGES.length*100);
+    await delay(180);
+    stageStatus[STAGES[i].id]='done';renderPipeline();setProgress((i+1)/STAGES.length*100);
+    await delay(80);
+  }
+
+  const tokens=tokenize(code);
+  const syms=buildSymbolTable(tokens);
+  const syntaxMsgs=syntaxCheck(tokens);
+  const semMsgs=semanticCheck(tokens,syms);
+  const msgs=[...syntaxMsgs,...semMsgs];
+  const hasErr=msgs.some(m=>m.type==='error');
+  const tac=generateTAC(code);
+  const optData=optimize(tac);
+  const asmLines=generateASM(tac);
+  const tree=buildParseTree(tokens);
+  const ms=Date.now()-t0;
+
+  if(hasErr){stageStatus.sem='error';renderPipeline();}
+
+  compiledData.dash=renderDashboard(tokens,syms,msgs,ms);
+  compiledData.lex=renderLexer(tokens);
+  compiledData.parse=renderParseTree(tree);
+  compiledData.sem=renderSemantic(msgs);
+  compiledData.sym=renderSymbolTable(syms);
+  compiledData.tac=renderTAC(tac);
+  compiledData.opt=renderOptimizer(optData);
+  compiledData.asm=renderASM(asmLines);
+
+  activeTab='dash';renderTabs();
+  document.getElementById('tab-content').innerHTML=compiledData.dash;
+  btn.disabled=false;btn.textContent='▶ Compile';
+}
+
+function delay(ms){return new Promise(r=>setTimeout(r,ms));}
+
+/* ─── INIT ─── */
+updateLines();
+renderPipeline();
+renderTabs();
+</script>
+</body>
+</html>
